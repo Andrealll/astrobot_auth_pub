@@ -202,6 +202,9 @@ app.include_router(tema_ai_v2_billing_router)
 from routes_analytics_delivery import router as analytics_delivery_router
 app.include_router(analytics_delivery_router)
 
+from routes_agenda_orders import router as agenda_orders_router
+app.include_router(agenda_orders_router)
+
 
 @app.get("/hello", tags=["Health"])
 def hello():
