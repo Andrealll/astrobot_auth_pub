@@ -199,6 +199,9 @@ app.include_router(billing_router)
 from routes_tema_ai_v2_billing import router as tema_ai_v2_billing_router
 app.include_router(tema_ai_v2_billing_router)
 
+from routes_oroscopo_ai_v2_recovery import router as oroscopo_ai_v2_recovery_router
+app.include_router(oroscopo_ai_v2_recovery_router)
+
 from routes_analytics_delivery import router as analytics_delivery_router
 app.include_router(analytics_delivery_router)
 

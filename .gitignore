@@ -1,0 +1,12 @@
+.env
+.env.*
+!.env.example
+secrets/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.agenda_runtime/
+debug_payloads/
+output/

@@ -185,6 +185,38 @@ class UsageHistoryResponse(BaseModel):
     report_history: List[dict] = []
 
 
+TEMA_AI_V2_FEATURE = "tema_ai_v2"
+OROSCOPO_AI_V2_FEATURE = "oroscopo_ai_v2"
+
+
+def _normalized_email(value: object) -> str:
+    return value.strip().lower() if isinstance(value, str) else ""
+
+
+def _is_authorized_v2_history_row(row: dict, user: UserContext) -> bool:
+    """Keep V2 report-list access aligned with each feature's recovery rules."""
+    feature = row.get("feature")
+    if feature == TEMA_AI_V2_FEATURE:
+        return row.get("user_id") == user.user_id
+    if feature == OROSCOPO_AI_V2_FEATURE:
+        if row.get("user_id") == user.user_id:
+            return True
+        return row.get("user_id") is None and bool(_normalized_email(user.email)) and (
+            _normalized_email(row.get("email")) == _normalized_email(user.email)
+        )
+    return True
+
+
+def _public_oroscopo_ai_v2_history_row(row: dict) -> dict:
+    """Return list metadata only; Premium content stays behind authorized recovery."""
+    report_json = row.get("report_json")
+    public_metadata = report_json.get("public_metadata") if isinstance(report_json, dict) else None
+    return {
+        key: row.get(key)
+        for key in ("id", "feature", "tier", "lang", "report_type", "created_at")
+    } | {"report_json": {"public_metadata": public_metadata} if isinstance(public_metadata, dict) else {}}
+
+
 # ===============================
 # 🔌 HELPER SUPABASE
 # ===============================
@@ -380,21 +412,33 @@ async def get_usage_history(user: UserContext = Depends(get_current_user)):
     report_rows = await supabase_get("/rest/v1/report_history", params={
         "email": f"ilike.{user.email}",
         "tier": "eq.premium",
-        "or": f"(feature.neq.tema_ai_v2,feature.is.null,user_id.eq.{user.user_id})",
+        "or": f"(feature.neq.{TEMA_AI_V2_FEATURE},feature.is.null,user_id.eq.{user.user_id})",
         "order": "created_at.desc",
         "limit": 20,
     })
-    report_rows = [
-        row for row in (report_rows or [])
-        if not (
-            isinstance(row, dict)
-            and row.get("feature") == "tema_ai_v2"
-            and (
-                row.get("user_id") != user.user_id
-                or row.get("tier") != "premium"
-            )
+    owned_oroscopo_rows = await supabase_get("/rest/v1/report_history", params={
+        "feature": f"eq.{OROSCOPO_AI_V2_FEATURE}",
+        "tier": "eq.premium",
+        "user_id": f"eq.{user.user_id}",
+        "order": "created_at.desc",
+        "limit": 20,
+    })
+    unique_rows = {}
+    for row in [*(report_rows or []), *(owned_oroscopo_rows or [])]:
+        if isinstance(row, dict) and row.get("id") is not None:
+            unique_rows.setdefault(row["id"], row)
+
+    report_rows = []
+    for row in unique_rows.values():
+        if row.get("tier") != "premium" or not _is_authorized_v2_history_row(row, user):
+            continue
+        report_rows.append(
+            _public_oroscopo_ai_v2_history_row(row)
+            if row.get("feature") == OROSCOPO_AI_V2_FEATURE
+            else row
         )
-    ]
+    report_rows.sort(key=lambda row: str(row.get("created_at") or ""), reverse=True)
+    report_rows = report_rows[:20]
     
 
     # purchases: ultimi 20 acquisti
