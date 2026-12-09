@@ -5,6 +5,7 @@ from fastapi import FastAPI, HTTPException, Form, Header
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime, timedelta
 from cryptography.fernet import Fernet
+from cryptography.hazmat.primitives import serialization
 import jwt
 import os
 import httpx
@@ -50,6 +51,14 @@ def load_private_key():
 
 PRIVATE_KEY = load_private_key()
 
+
+def _public_key_from_private_key(private_key: bytes) -> bytes:
+    """Return the verification key paired with the configured signing key."""
+    return serialization.load_pem_private_key(private_key, password=None).public_key().public_bytes(
+        encoding=serialization.Encoding.PEM,
+        format=serialization.PublicFormat.SubjectPublicKeyInfo,
+    )
+
 ISSUER = os.getenv("AUTH_ISSUER", "astrobot-auth-pub")
 AUDIENCE = os.getenv("AUTH_AUDIENCE", "chatbot-test")
 SUPABASE_URL = os.getenv("SUPABASE_URL")
@@ -64,6 +73,10 @@ def _load_public_key() -> bytes:
     return open(path, "rb").read()
 
 
+# The billing router is mounted in this process.  Its JWT verifier reads this
+# environment variable, so make it the public counterpart of the key that
+# signs access tokens instead of relying on a separately configured copy.
+os.environ["AUTH_PUBLIC_KEY_PEM"] = _public_key_from_private_key(PRIVATE_KEY).decode("utf-8")
 PUBLIC_KEY = _load_public_key()
 
 
