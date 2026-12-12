@@ -194,6 +194,8 @@ async def revoke_checkout_attribution(
         "utm_term": None,
         "ga4_client_id": None,
         "ga4_session_id": None,
+        "openai_oppref": None,
+        "openai_obref": None,
         "revoked_at": now_iso,
         "revocation_source": "client_consent_revocation",
     }

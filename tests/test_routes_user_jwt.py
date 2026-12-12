@@ -178,6 +178,22 @@ class RoutesUserJwtTests(unittest.TestCase):
         self.assertEqual({"status": "ok", "is_guest": True}, response)
         self.assertEqual(["patch"], [call[0] for call in _FakeAsyncClient.calls])
 
+    def test_attribution_revocation_clears_openai_references(self):
+        user = self.routes_user.get_current_user(
+            authorization=f"Bearer {self._token(sub='anon-device-id-123456')}"
+        )
+        body = self.routes_user.CheckoutAttributionRevokeRequest(attribution_context_id="ctx-openai")
+        with patch.object(self.routes_user, "_owner_subject_hash", return_value="synthetic-owner"), patch.object(
+            self.routes_user.httpx, "AsyncClient", _FakeAsyncClient
+        ):
+            response = asyncio.run(self.routes_user.revoke_checkout_attribution(body, user))
+
+        self.assertEqual({"status": "ok"}, response)
+        self.assertEqual(["patch"], [call[0] for call in _FakeAsyncClient.calls])
+        payload = _FakeAsyncClient.calls[0][2]["json"]
+        self.assertIsNone(payload["openai_oppref"])
+        self.assertIsNone(payload["openai_obref"])
+
 
 if __name__ == "__main__":
     unittest.main()
